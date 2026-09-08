@@ -55,17 +55,55 @@ class VisionPipeline:
         return overlay, detections
 
     @staticmethod
+    def get_target_color(class_name: str) -> tuple:
+        """根据类别返回对应 OpenCV BGR 颜色 (与打标工具色彩完全统一)"""
+        name = (class_name or "").lower()
+        if "yellow" in name or "tea" in name or name == "0":
+            return (0, 220, 255)   # 鲜艳黄色 (BGR)
+        elif "red" in name or "nongfu_red" in name or name == "1":
+            return (0, 30, 255)    # 鲜艳红色 (BGR)
+        elif "blue" in name or "nongfu_blue" in name or name == "2":
+            return (255, 130, 0)   # 鲜艳蓝色 (BGR)
+        return (0, 230, 180)       # 默认青绿色
+
+    @staticmethod
     def draw_overlay(image, detections, selected_id, intrinsics=None):
         for obj in detections:
             x1, y1, x2, y2 = obj.bbox_xyxy
-            color = (255, 229, 0) if obj.target_id != selected_id else (138, 234, 46)
-            cv2.rectangle(image, (x1, y1), (x2, y2), color, 2)
+            cls_name = getattr(obj, "class_name", "")
+            base_color = VisionPipeline.get_target_color(cls_name)
+            is_selected = (obj.target_id == selected_id)
+
+            # 1. 绘制检测框 (未选中粗细为2，选中高亮粗细为3)
+            thickness = 3 if is_selected else 2
+            cv2.rectangle(image, (x1, y1), (x2, y2), base_color, thickness)
+
+            # 2. 如果是当前选中的目标，绘制四角 L 型锁定瞄准角标
+            if is_selected:
+                corner_len = min(18, max(6, (x2 - x1) // 4), max(6, (y2 - y1) // 4))
+                lock_color = (138, 234, 46) # 亮绿锁定色
+                # 左上角
+                cv2.line(image, (x1, y1), (x1 + corner_len, y1), lock_color, 3)
+                cv2.line(image, (x1, y1), (x1, y1 + corner_len), lock_color, 3)
+                # 右上角
+                cv2.line(image, (x2, y1), (x2 - corner_len, y1), lock_color, 3)
+                cv2.line(image, (x2, y1), (x2, y1 + corner_len), lock_color, 3)
+                # 左下角
+                cv2.line(image, (x1, y2), (x1 + corner_len, y2), lock_color, 3)
+                cv2.line(image, (x1, y2), (x1, y2 - corner_len), lock_color, 3)
+                # 右下角
+                cv2.line(image, (x2, y2), (x2 - corner_len, y2), lock_color, 3)
+                cv2.line(image, (x2, y2), (x2, y2 - corner_len), lock_color, 3)
+
             quad = getattr(obj, "quality", {}).get("board_quad") if hasattr(obj, "quality") else None
             if quad:
                 pts = np.asarray(quad, dtype=np.int32).reshape((-1, 1, 2))
                 cv2.polylines(image, [pts], True, (0, 180, 255), 2)
+
+            # 3. 中心十字标记 (颜色与目标类别统一)
             cx, cy = obj.center_pixel
-            cv2.drawMarker(image, (cx, cy), color, cv2.MARKER_CROSS, 24, 2)
+            cross_color = (138, 234, 46) if is_selected else base_color
+            cv2.drawMarker(image, (cx, cy), cross_color, cv2.MARKER_CROSS, 20, 2)
 
             pose_cam = getattr(obj, "pose_camera", None)
             has_valid_pos = (
@@ -76,14 +114,22 @@ class VisionPipeline:
                 and np.isfinite(pose_cam.position.z)
             )
 
+            # 4. 标签文字排版 (加上半透明深色底条，保证任何光照下清晰易读)
+            cls_tag = f" [{cls_name}]" if cls_name and cls_name != "unknown" else ""
+            lock_prefix = "[LOCKED] " if is_selected else ""
             if has_valid_pos:
                 px = pose_cam.position.x
                 py = pose_cam.position.y
                 pz = pose_cam.position.z
-                label = f"{obj.target_id} X:{px:+.2f} Y:{py:+.2f} Z:{pz:.2f}m"
+                label = f"{lock_prefix}{obj.target_id}{cls_tag} X:{px:+.2f} Y:{py:+.2f} Z:{pz:.2f}m"
             else:
-                label = f"{obj.target_id} {obj.class_name} z={obj.depth_m or 0:.3f}m"
-            cv2.putText(image, label, (x1, max(18, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1)
+                label = f"{lock_prefix}{obj.target_id}{cls_tag} z={obj.depth_m or 0:.3f}m"
+
+            (tw, th), tb = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.46, 1)
+            ty = max(20, y1 - 8)
+            cv2.rectangle(image, (x1, ty - th - 4), (x1 + tw + 6, ty + tb), (15, 15, 15), -1)
+            label_col = (138, 234, 46) if is_selected else base_color
+            cv2.putText(image, label, (x1 + 3, ty - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.46, label_col, 1, cv2.LINE_AA)
 
             # 只要具有有效 3D 相对位置，无论 6DoF 还是 3DoF，均绘制空间三维坐标系指示
             if has_valid_pos and intrinsics is not None:

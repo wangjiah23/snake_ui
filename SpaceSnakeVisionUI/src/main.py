@@ -24,11 +24,23 @@ def ensure_data_dirs(root: Path) -> None:
 
 
 def parse_args() -> argparse.Namespace:
+    project_root = Path(__file__).resolve().parents[1]
+    default_model = "models/marker_targets_best.pt"
+    default_detector = "yolo_marker"
+
+    # 优先检测是否存在用户最新训练的泡沫目标模型
+    if (project_root / "models" / "foam_final_best.pt").exists():
+        default_model = "models/foam_final_best.pt"
+        default_detector = "yolo"
+    elif (project_root / "models" / "foam_v1_best.pt").exists():
+        default_model = "models/foam_v1_best.pt"
+        default_detector = "yolo"
+
     parser = argparse.ArgumentParser(description="SpaceSnakeVisionUI")
     parser.add_argument("--camera", choices=["mock", "d405"], default="mock")
     parser.add_argument("--bridge", choices=["file", "websocket", "ros2"], default="file")
-    parser.add_argument("--detector", choices=["auto", "yolo", "aruco", "mock", "marker", "yolo_marker"], default="yolo_marker")
-    parser.add_argument("--yolo-model", default="models/marker_targets_best.pt", help="YOLO model path or model name, for example models/marker_targets_best.pt")
+    parser.add_argument("--detector", choices=["auto", "yolo", "aruco", "mock", "marker", "yolo_marker"], default=default_detector)
+    parser.add_argument("--yolo-model", default=default_model, help="YOLO model path or model name")
     parser.add_argument("--yolo-conf", type=float, default=0.35, help="YOLO confidence threshold")
     return parser.parse_args()
 
@@ -36,6 +48,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     project_root = Path(__file__).resolve().parents[1]
+    print(f"[VISION CONFIG] 当前检测器模式: {args.detector}, 加载模型: {args.yolo_model}")
     ensure_data_dirs(project_root)
     app = QApplication(sys.argv)
     window = create_main_window(

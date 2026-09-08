@@ -16,6 +16,17 @@ class TargetTableWidget(QTableWidget):
         self._objects: List[Any] = []
         self._updating = False
 
+    @staticmethod
+    def _get_class_badge(class_name: str) -> tuple[str, Optional[str]]:
+        name = (class_name or "").lower()
+        if "yellow" in name or "tea" in name or name == "0":
+            return f"🟡 {class_name}", "#FFD700"  # 金黄色
+        elif "red" in name or "nongfu_red" in name or name == "1":
+            return f"🔴 {class_name}", "#FF4D4F"  # 鲜红色
+        elif "blue" in name or "nongfu_blue" in name or name == "2":
+            return f"🔵 {class_name}", "#1890FF"  # 明蓝色
+        return class_name, None
+
     def update_targets(self, objects, selected_id: Optional[str] = None) -> None:
         self._updating = True
         try:
@@ -31,9 +42,12 @@ class TargetTableWidget(QTableWidget):
                 y_str = f"{pos.y:+.3f}" if pos else "--"
                 z_str = f"{pos.z:+.3f}" if pos else (f"{obj.depth_m:.3f}" if getattr(obj, "depth_m", None) else "--")
 
+                raw_cls = str(getattr(obj, "class_name", "--"))
+                cls_display, cls_color = self._get_class_badge(raw_cls)
+
                 vals = [
                     str(getattr(obj, "target_id", "--")),
-                    str(getattr(obj, "class_name", "--")),
+                    cls_display,
                     x_str,
                     y_str,
                     z_str,
@@ -41,7 +55,11 @@ class TargetTableWidget(QTableWidget):
                     str(getattr(obj, "status", "UNKNOWN")),
                 ]
                 for col, val in enumerate(vals):
-                    self.setItem(row, col, QTableWidgetItem(val))
+                    item = QTableWidgetItem(val)
+                    if col == 1 and cls_color:
+                        from PySide6.QtGui import QColor
+                        item.setForeground(QColor(cls_color))
+                    self.setItem(row, col, item)
 
                 if selected_id and getattr(obj, "target_id", None) == selected_id:
                     selected_row = row

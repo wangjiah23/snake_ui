@@ -1,0 +1,9 @@
+# 自动生成的引导式微调配置
+path: F:/Grade3/study/D405+UI/SpaceSnakeVisionUI/datasets/bootstrap
+train: images/train
+val: images/train  # 样本量小时，验证集直接复用训练集
+
+names:
+  0: yellow_tea
+  1: red_nongfu
+  2: blue_nongfu

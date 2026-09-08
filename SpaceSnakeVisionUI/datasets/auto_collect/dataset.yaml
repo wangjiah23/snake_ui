@@ -1,0 +1,8 @@
+path: F:/Grade3/study/D405+UI/SpaceSnakeVisionUI/datasets/auto_collect
+train: images/train
+val: images/train
+
+names:
+  0: yellow_tea
+  1: red_nongfu
+  2: blue_nongfu
